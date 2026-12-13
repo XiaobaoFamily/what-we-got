@@ -427,6 +427,52 @@ summary { cursor: pointer; }
 .meal-copy label { display: flex; align-items: center; line-height: 1.5; }
 .meal-copy input { width: 20px; min-height: 20px; accent-color: var(--green-2); }
 .meal-copy small { display: block; padding-bottom: 8px; }
+.meal-library { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; border: 0; background: none; color: var(--green-2); font-weight: 650; }
+.meal-banner .meal-library { padding: 0 6px; margin: -12px 0 -12px 4px; font-size: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.meal-kicker { white-space: nowrap; }
+.recipe-method { font-size: .92rem; line-height: 1.65; }
+.recipe-method strong, .recipe-method a { display: flex; align-items: center; gap: 5px; color: var(--green-2); }
+.recipe-method strong { margin-bottom: 8px; }
+.recipe-method p { margin: 4px 0; }
+.recipe-method b { margin-right: 9px; }
+.recipe-method ol { margin: 12px 0 0; padding: 0 0 0 1.45em; }
+.recipe-method li { margin-bottom: 8px; padding-left: 2px; }
+.recipe-method li::marker { color: var(--green-2); font-weight: 700; }
+.recipe-method a { font-size: .86rem; font-weight: 650; min-height: 44px; flex-wrap: wrap; text-decoration: none; }
+.recipe-method small { color: #576958; font-weight: 400; margin-left: auto; font-size: .8rem; }
+.meal-method .recipe-method { border-bottom: 1px solid #d8e5c8; margin-bottom: 4px; }
+body:has(.recipe-book[open]) { overflow: hidden; }
+.recipe-book { padding: 0; border: 0; border-radius: 24px; color: var(--ink); background: var(--white); width: min(580px, 100%); max-width: 100%; max-height: 100dvh; }
+.recipe-book::backdrop { background: rgba(13,31,25,.35); backdrop-filter: blur(4px); }
+.recipe-panel { display: flex; flex-direction: column; height: min(85dvh, 780px); }
+.recipe-panel header { padding: 8px 18px 10px; border-bottom: 1px solid var(--line); }
+.recipe-panel header > div { display: flex; align-items: center; justify-content: space-between; }
+.recipe-panel h2 { margin: 0; font-size: 1.28rem; }
+.recipe-panel header .icon-button { margin-right: -10px; }
+.recipe-search { position: relative; margin: 6px 0; }
+.recipe-search svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.recipe-search input { padding-left: 38px; font-size: 16px; min-height: 44px; }
+.recipe-panel [role=group] { gap: 6px; }
+.recipe-panel [role=group] button { flex: 1; font-size: .86rem; border: 0; border-radius: 13px; min-height: 44px; background: #f1f3ed; }
+.recipe-panel [role=group] [aria-pressed=true] { background: var(--green-2); color: white; font-weight: 650; }
+.recipe-panel header p { margin: 8px 0 0; color: #5e6b63; font-size: .78rem; }
+.recipe-list { padding: 0 18px 16px; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: var(--safe-bottom); }
+.recipe-list details { border-bottom: 1px solid var(--line); }
+.recipe-list summary { display: flex; gap: 8px; align-items: center; min-height: 68px; padding: 10px 0; }
+.recipe-list summary::-webkit-details-marker { display: none; }
+.recipe-list summary > span:first-child { flex: 1; overflow-wrap: anywhere; }
+.recipe-list summary small { display: block; margin-top: 4px; font-size: .8rem; color: #78624a; }
+.recipe-list .ready { color: var(--green-2); }
+.recipe-time { color: #53675a; font-size: .8rem; text-align: right; }
+.recipe-time span { display: flex; align-items: center; justify-content: end; gap: 4px; margin-bottom: 4px; color: #964636; }
+.recipe-list details[open] summary svg { transform: rotate(180deg); }
+.recipe-list details[open] summary { margin-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.recipe-list details > p { line-height: 1.65; font-size: .92rem; }
+@media (max-width: 600px) {
+  .recipe-book { margin: auto 0 0; border-radius: 22px 22px 0 0; }
+  .recipe-panel { height: min(92dvh, calc(100dvh - var(--safe-top))); }
+  .recipe-list { padding-bottom: calc(var(--safe-bottom) + 16px); }
+}
 .stock-toolbar { display: flex; align-items: center; gap: 2px; margin: 9px 0; }
 .stock-toolbar > div { flex: 1; display: flex; gap: 20px; }
 .stock-toolbar > div button { display: flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; min-height: 44px; font-weight: 600; color: var(--muted); font-size: .98rem; position: relative; }

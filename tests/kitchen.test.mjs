@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SHELF_LIFE_RULES as rules, searchOpeningRules } from "../src/data/shelfLifeRules.ts";
 import { parsePurchase, purchaseDefaults } from "../src/lib/purchase.ts";
-import { isFood, groupStock, mealIdeas } from "../src/lib/meals.ts";
+import { douyinPicks, isFood, groupStock, matchesRecipe, mealIdeas, recipeBook } from "../src/lib/meals.ts";
 
 const today = "2026-12-13";
 const batch = (name, extras = {}) => ({
@@ -113,4 +113,80 @@ test("meal ideas only use available stock, rank by deadline, and respect aliases
   assert.equal(isFood(batch("纸巾")), false);
   assert.deepEqual(mealIdeas([batch("鸡蛋卷"), tomato], today), []);
   assert.deepEqual(mealIdeas([], today), []);
+});
+
+test("the catalog retains quick dishes and has distinct two-serving guides with original video IDs", () => {
+  const book = recipeBook([], today);
+  const guides = book.filter((recipe) => "videoId" in recipe);
+  assert.ok(book.filter((recipe) => "method" in recipe).length >= 30);
+  assert.ok(guides.length >= 30);
+  assert.equal(new Set(book.map((recipe) => recipe.title)).size, book.length);
+  assert.equal(new Set(guides.map((guide) => guide.videoId)).size, guides.length);
+  for (const guide of guides) {
+    assert.match(guide.videoId, /^\d{19}$/);
+    assert.ok(guide.minutes > 0 && guide.amounts && guide.seasoning, guide.title);
+    assert.ok(guide.steps.length >= 3 && guide.steps.every((step) => step.trim()), guide.title);
+    if (guide.likesWan !== undefined) assert.ok(guide.likesWan > 0);
+  }
+});
+
+test("all recipes require every main ingredient and never double-count one alias", () => {
+  for (const recipe of recipeBook([], today)) {
+    const names = recipe.needs.map((need) => need.split("|")[0]);
+    assert.ok(names.length > 0);
+    assert.deepEqual(recipe.missing, names, recipe.title);
+    const aliases = recipe.needs.flatMap((need) => need.split("|"));
+    assert.equal(new Set(aliases).size, aliases.length, recipe.title);
+    const rows = names.map((name) => batch(name));
+    const matches = (items) => mealIdeas(items, today).find((item) => item.title === recipe.title);
+    assert.equal(matches(rows)?.ingredients.length, names.length, recipe.title);
+    for (const name of names) {
+      assert.equal(matches(rows.filter((item) => item.name !== name)), undefined, recipe.title + " without " + name);
+    }
+  }
+});
+
+test("the library lists missing ingredients without recommending expired, depleted or non-food stock", () => {
+  const items = [batch("西红柿"), batch("有机马铃薯", {quantity:0}), batch("土豆", {tags:["小宝"]}),
+    batch("冷冻牛腩块", {expires_on:"2026-12-12"}), batch("土豆", {tags:["日用品"]})];
+  const title = "番茄土豆炖牛腩";
+  const current = () => recipeBook(items, today).find((recipe) => recipe.title === title);
+  assert.deepEqual(current().missing, ["土豆", "牛腩"]);
+  assert.equal(mealIdeas(items, today).some((recipe) => recipe.title === title), false);
+  items.push(batch("新鲜有机马铃薯"), batch("冷冻牛腩块", {expires_on:today}));
+  assert.deepEqual(current().missing, []);
+  assert.equal(mealIdeas(items, today)[0].title, title);
+  assert.equal(current().ingredients[0].expires_on, today);
+});
+
+test("recipe search supports multiple words, alternate names and creator, while matching stock is exact", () => {
+  const book = recipeBook([], today);
+  const search = (query) => book.filter((recipe) => matchesRecipe(recipe, query)).map((recipe) => recipe.title);
+  assert.deepEqual(search(" 村驴  西红柿　马铃薯 牛腩 "), ["番茄土豆炖牛腩"]);
+  assert.ok(search("鸡中翅").includes("可乐鸡翅"));
+  assert.equal(search("不存在的菜").length, 0);
+  const names = (...foods) => mealIdeas(foods.map((name) => batch(name)), today).map((recipe) => recipe.title);
+  assert.ok(names("鸡中翅", "可口可乐").includes("可乐鸡翅"));
+  assert.ok(!names("鸡翅", "可乐糖").includes("可乐鸡翅"));
+  assert.ok(!names("老豆腐", "辣白菜", "五花肉").includes("辣白菜嫩豆腐汤"));
+  assert.ok(names("内酯豆腐", "韩式泡菜", "猪五花").includes("辣白菜嫩豆腐汤"));
+  assert.ok(!names("内酯豆腐", "大葱").includes("葱烧豆腐"));
+  assert.ok(names("梅花肉（整块）", "红辣椒").includes("辣椒炒肉"));
+});
+
+test("creator picks use popularity after availability without changing the home deadline order", () => {
+  const items = [batch("排骨", {expires_on:today}), batch("牛肋条")];
+  const book = recipeBook(items, today);
+  const first = book[0].title;
+  const picks = douyinPicks(book);
+  assert.equal(first, "糖醋排骨");
+  assert.equal(book[0].title, first);
+  assert.equal(picks[0].title, "清炖牛肋条");
+  for (const [index, item] of picks.entries()) {
+    assert.ok(item.videoId);
+    if (!index) continue;
+    const previous = picks[index - 1];
+    assert.ok(previous.missing.length < item.missing.length ||
+      (previous.missing.length === item.missing.length && (previous.likesWan ?? 0) >= (item.likesWan ?? 0)));
+  }
 });

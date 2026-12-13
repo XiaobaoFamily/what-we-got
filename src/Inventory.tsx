@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ChefHat, ChevronDown, Copy, Minus, Pencil, Plus, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { BookOpen, ChefHat, ChevronDown, Copy, Minus, Pencil, Plus, Search, Shuffle, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { RecipeBook, RecipeMethod } from "./RecipeBook";
 import { groupStock, isFood, isPast, mealIdeas } from "./lib/meals";
 import { effectiveExpiry, sortBatches } from "./lib/inventory";
 import { formatDate, formatQuantity, todayDateValue, ZONES } from "./stockDisplay";
@@ -62,29 +63,33 @@ function MealPrompt({ usableItems }: { usableItems: InventoryItem[] }) {
 function TodayMeal({ items, today }: { items: InventoryItem[]; today: string }) {
   const [choice, setChoice] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const ideas = mealIdeas(items, today);
   const meal = ideas.length ? ideas[choice % ideas.length] : null;
   const priority = items[0];
-  if (!priority) return null;
-  const ingredients = meal?.ingredients ?? [priority];
-  return <section className="meal-banner">
-    <div className="meal-front">
-      <img src={`${import.meta.env.BASE_URL}kitchen.svg`} alt="" />
-      <div className="meal-kicker"><ChefHat size={17} />今天吃什么</div>
-      <h1>{meal?.title ?? `先看看${priority.name}`}</h1>
-      <div className="meal-ingredients">{ingredients.map((item) =>
-        <span key={item.id}>{item.name} {formatQuantity(item.quantity)}{item.unit}{item.storage_zone === "frozen" && "（冷冻）"}</span>
-      )}</div>
-      <div className="meal-actions">
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : meal ? "看做法" : "挑选食材"}<ChevronDown className={expanded ? "turned" : ""} size={15} /></button>
-        {ideas.length > 1 && <button onClick={() => setChoice((value) => value + 1)}><Shuffle size={15} />换一道</button>}
+  const ingredients = meal?.ingredients ?? (priority ? [priority] : []);
+  const library = <button className="meal-library" aria-haspopup="dialog" onClick={() => setBrowsing(true)}><BookOpen size={16} />菜谱库</button>;
+  return <>
+    {browsing && <RecipeBook items={items} today={today} onClose={() => setBrowsing(false)} />}
+    {!priority ? library : <section className="meal-banner">
+      <div className="meal-front">
+        <img src={`${import.meta.env.BASE_URL}kitchen.svg`} alt="" />
+        <div className="meal-kicker"><ChefHat size={17} />今天吃什么{library}</div>
+        <h1>{meal?.title ?? `先看看${priority.name}`}</h1>
+        <div className="meal-ingredients">{ingredients.map((item) =>
+          <span key={item.id}>{item.name} {formatQuantity(item.quantity)}{item.unit}{item.storage_zone === "frozen" && "（冷冻）"}</span>
+        )}</div>
+        <div className="meal-actions">
+          <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : meal ? "看做法" : "挑选食材"}<ChevronDown className={expanded ? "turned" : ""} size={15} /></button>
+          {ideas.length > 1 && <button onClick={() => setChoice((value) => value + 1)}><Shuffle size={15} />换一道</button>}
+        </div>
       </div>
-    </div>
-    {expanded && <div className="meal-method">
-      {meal && <p>{meal.method}</p>}
-      <MealPrompt usableItems={items} />
-    </div>}
-  </section>;
+      {expanded && <div className="meal-method">
+        {meal && <RecipeMethod recipe={meal} />}
+        <MealPrompt usableItems={items} />
+      </div>}
+    </section>}
+  </>;
 }
 
 type Actions = {
