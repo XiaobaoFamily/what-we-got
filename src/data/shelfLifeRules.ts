@@ -61,6 +61,10 @@ export const SHELF_LIFE_SOURCES = {
     name: "FoodSafety.gov Cold Food Storage Chart",
     url: "https://www.foodsafety.gov/food-safety-charts/cold-food-storage-charts"
   },
+  "csu-storage": {
+    name: "Colorado State University Extension · Food Storage for Safety and Quality",
+    url: "https://extension.colostate.edu/resource/food-storage-for-safety-and-quality/"
+  },
   "usda-foodkeeper": {
     name: "USDA FSIS FoodKeeper Data",
     url: "https://catalog.data.gov/dataset/fsis-foodkeeper-data"
@@ -197,7 +201,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "meat-poultry-pieces-raw",
     name: "生禽肉块",
-    aliases: ["鸡肉", "鸡胸肉", "鸡腿", "鸡翅", "鸭肉", "火鸡肉", "生鸡肉"],
+    aliases: ["鸡肉", "鸡胸肉", "鸡腿", "鸡翅", "鸭肉", "火鸡肉", "生鸡肉", "鸡胸", "鸡腿肉", "鸡翅中"],
     category: "meat",
     conditions: ["raw", "cut"],
     riskLevel: "high",
@@ -210,7 +214,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "meat-ground-raw",
     name: "生绞肉",
-    aliases: ["肉末", "肉馅", "牛肉馅", "猪肉馅", "鸡肉馅", "火鸡肉馅", "汉堡肉", "碎牛肉"],
+    aliases: ["肉末", "肉馅", "牛肉馅", "猪肉馅", "鸡肉馅", "火鸡肉馅", "汉堡肉", "碎牛肉", "牛绞肉", "猪绞肉"],
     category: "meat",
     conditions: ["raw"],
     riskLevel: "high",
@@ -223,7 +227,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "meat-fresh-cuts-raw",
     name: "生鲜肉排或肉块",
-    aliases: ["牛排", "猪排", "羊排", "牛肉块", "猪肉块", "羊肉块", "烤肉块", "牛腩", "里脊"],
+    aliases: ["牛排", "猪排", "羊排", "牛肉块", "猪肉块", "羊肉块", "烤肉块", "牛腩", "里脊", "牛肉", "猪肉", "羊肉", "牛肋条", "五花肉", "梅花肉", "猪梅花肉", "猪里脊", "猪五花"],
     category: "meat",
     conditions: ["raw", "cut"],
     riskLevel: "high",
@@ -340,7 +344,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "seafood-lean-fish-raw",
     name: "生鲜低脂鱼",
-    aliases: ["鳕鱼", "比目鱼", "黑线鳕", "大比目鱼", "龙利鱼", "鲷鱼"],
+    aliases: ["鳕鱼", "比目鱼", "黑线鳕", "大比目鱼", "龙利鱼", "鲷鱼", "海鲈鱼", "鲈鱼"],
     category: "seafood",
     conditions: ["raw"],
     riskLevel: "high",
@@ -353,7 +357,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "seafood-shrimp-raw",
     name: "生虾",
-    aliases: ["虾", "大虾", "明虾", "小龙虾", "去壳虾"],
+    aliases: ["虾", "大虾", "明虾", "小龙虾", "去壳虾", "虾仁", "鲜虾"],
     category: "seafood",
     conditions: ["raw"],
     riskLevel: "high",
@@ -412,6 +416,54 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
       frozen: { minDays: 365, maxDays: 365, startFrom: "prepared", qualityOnly: true, advice: ["蛋白和蛋黄混合后密封冷冻；蛋黄单独冷冻口感会明显改变。"] }
     },
     sourceIds: ["foodsafety-cold-chart"]
+  },
+  {
+    id: "dairy-milk-unopened",
+    name: "未开封冷藏牛奶",
+    aliases: ["牛奶", "鲜奶", "鲜牛奶", "巴氏奶", "纯牛奶", "全脂牛奶", "低脂牛奶", "未开封牛奶"],
+    category: "eggs-dairy",
+    conditions: ["unopened"],
+    riskLevel: "high",
+    storage: {
+      chilled: { minDays: 7, maxDays: 7, startFrom: "purchased", labelFirst: true, advice: [LABEL_FIRST, "适用于需冷藏的普通鲜奶。"] }
+    },
+    sourceIds: ["csu-storage"]
+  },
+  {
+    id: "plant-tofu-unopened",
+    name: "未开封冷藏豆腐",
+    aliases: ["豆腐", "嫩豆腐", "老豆腐", "内酯豆腐", "未开封豆腐"],
+    category: "eggs-dairy",
+    conditions: ["unopened"],
+    riskLevel: "high",
+    storage: {
+      chilled: { minDays: 7, maxDays: 7, startFrom: "purchased", labelFirst: true, advice: [LABEL_FIRST, "适用于需冷藏的包装豆腐。"] }
+    },
+    sourceIds: ["csu-storage"]
+  },
+  {
+    id: "produce-radishes",
+    name: "萝卜",
+    aliases: ["白萝卜", "樱桃萝卜", "水萝卜"],
+    category: "produce",
+    conditions: ["whole"],
+    riskLevel: "low",
+    storage: {
+      chilled: { minDays: 14, maxDays: 14, startFrom: "purchased", qualityOnly: true, advice: ["适用于完整、未切开的萝卜。"] }
+    },
+    sourceIds: ["csu-storage"]
+  },
+  {
+    id: "produce-green-beans-celery",
+    name: "四季豆和芹菜",
+    aliases: ["四季豆", "青豆角", "芹菜", "西芹"],
+    category: "produce",
+    conditions: ["whole"],
+    riskLevel: "low",
+    storage: {
+      chilled: { minDays: 7, maxDays: 7, startFrom: "purchased", qualityOnly: true, advice: ["适用于完整、未切开的蔬菜。"] }
+    },
+    sourceIds: ["csu-storage"]
   },
   {
     id: "dairy-milk-opened",
@@ -503,7 +555,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "produce-leafy-greens",
     name: "叶菜",
-    aliases: ["生菜", "菠菜", "油麦菜", "小白菜", "青菜", "羽衣甘蓝", "芝麻菜", "蔬菜沙拉"],
+    aliases: ["生菜", "菠菜", "油麦菜", "小白菜", "青菜", "羽衣甘蓝", "芝麻菜", "蔬菜沙拉", "上海青", "青江菜", "芥蓝", "豆苗", "韭菜", "油菜", "白菜", "大白菜", "娃娃菜"],
     category: "produce",
     conditions: ["whole"],
     riskLevel: "medium",
@@ -528,7 +580,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "produce-mushrooms",
     name: "鲜蘑菇",
-    aliases: ["蘑菇", "香菇", "口蘑", "白蘑菇", "平菇", "杏鲍菇", "金针菇"],
+    aliases: ["蘑菇", "香菇", "口蘑", "白蘑菇", "平菇", "杏鲍菇", "金针菇", "蚝菇"],
     category: "produce",
     conditions: ["whole"],
     riskLevel: "medium",
@@ -540,7 +592,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "produce-fresh-herbs",
     name: "新鲜香草",
-    aliases: ["香菜", "欧芹", "薄荷", "罗勒", "莳萝", "葱", "青葱"],
+    aliases: ["香菜", "欧芹", "薄荷", "罗勒", "莳萝", "葱", "青葱", "小葱"],
     category: "produce",
     conditions: ["whole"],
     riskLevel: "low",
@@ -566,7 +618,7 @@ export const SHELF_LIFE_RULES: ShelfLifeRule[] = [
   {
     id: "produce-peppers",
     name: "甜椒和辣椒",
-    aliases: ["彩椒", "甜椒", "青椒", "红椒", "辣椒"],
+    aliases: ["彩椒", "甜椒", "青椒", "红椒", "辣椒", "红辣椒"],
     category: "produce",
     conditions: ["whole"],
     riskLevel: "low",

@@ -12,16 +12,9 @@ export interface CalorieEntry {
   source_url: string;
 }
 
-export interface SupabaseConfig {
-  url: string;
-  anonKey: string;
-}
-
 export interface Household {
   id: string;
   name: string;
-  invite_code: string;
-  created_by: string;
 }
 
 export interface InventoryItem {

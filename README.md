@@ -1,6 +1,13 @@
 # 家里有啥
 
-一个给家庭使用的库存管理 PWA。它把物品分为常温、冷藏、冷冻三类，支持到期提醒、可选低库存提醒、多标签筛选、买菜单、快速增减数量，以及通过邀请码共享家庭库存。
+这是两人共用的家庭库存 PWA。手机底部有“库存”“入库”和“买菜单”，右上角的设置里有热量表、保质期规则和退出登录。
+
+## 日常使用
+
+- **库存** 默认显示食材，按提醒日期从近到远排列。同名同单位的可用数量合并显示，点开就能分别修改批次、调整数量或记录开封。看日用品和小宝的物品用“全部”，超过提醒日的批次可在“已超期”单独查看。
+- **今天吃什么** 在设备上匹配家里现有的主食材，优先用提醒日较近的批次。点“看做法”查看步骤，点“换一道”切换。列表里的数量是现有库存。无日期的食材也会参加匹配，食用前仍要核对包装。只有手动复制后，才会将做饭提示词写到剪贴板。
+- **入库** 可以直接输入 `鸡胸肉500g`、`鸡蛋 12个`，也可以点最近买过的名字再调数量。一次记录一种，选“保存并继续”就能接着记下一种。展开自动填写栏可改储存区、日期、标签、补货设置和备注。
+- **买菜单** 勾选后可继续采购，点已购项目下的“记录库存”即可沿用同一套自动填写规则。补货建议默认收起。
 
 ## 运行方式
 
@@ -11,22 +18,17 @@ pnpm install
 pnpm dev
 ```
 
-## 初始化 Supabase
+## 账号和数据
 
-1. 新建一个 Supabase 项目。
-2. 打开 SQL Editor，按文件名顺序运行 [`supabase/migrations`](supabase/migrations) 中的 SQL 文件。已经初始化过的家庭只需要运行尚未执行的新 migration。
-3. 在 Authentication → Providers 中启用 Email；按需要决定是否要求邮箱验证。
-4. 如果启用了邮箱验证，在 Authentication → URL Configuration 中把 Site URL 设为部署后的 GitHub Pages 地址，并把 `http://localhost:5173` 加入本地开发的 Redirect URLs。
-5. 打开 PWA，填写项目的 Project URL 和 anon / publishable key。不要填写 `service_role` key。
-6. 创建账号，然后创建家庭；其他成员连接同一个 Supabase 项目后，可注册账号并输入家庭邀请码。
+应用固定连接 What We Got 项目。使用原来的 Supabase 邮箱和密码登录，已有家庭关联和会话继续有效。退出登录只影响当前设备。应用不提供项目切换、注册或创建家庭的入口。项目的 Authentication → Sign In / Providers → Allow new users to sign up 已关闭。
 
-连接信息保存在各自设备的浏览器存储中。anon key 本身是公开客户端密钥，真正的数据隔离由 Supabase Auth 和 Row Level Security 完成。
+[`src/lib/supabase.ts`](src/lib/supabase.ts) 使用 [Supabase 的公开客户端标识](https://supabase.com/docs/guides/getting-started/api-keys)。登录和家庭成员权限由 Supabase Auth、数据库成员关系及 RLS 控制。不要在前端使用管理密钥或账号密码。本次界面更新没有新增数据库迁移，原有脚本位于 [supabase/migrations](supabase/migrations)。
 
 ## 部署到 GitHub Pages
 
 仓库已包含 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)。推送到 `main` 后，工作流会构建并部署 `dist`。
 
-首次部署前，在 GitHub 仓库的 Settings → Pages 中，将 Source 设为 **GitHub Actions**。由于 Supabase 配置由使用者在 App 内填写，不需要把任何 Supabase 密钥放进 GitHub Secrets。
+首次部署前，在 GitHub 仓库的 Settings → Pages 中，将 Source 设为 **GitHub Actions**。
 
 ## 当前数据模型
 
@@ -49,7 +51,7 @@ pnpm dev
 
 添加模板功能需先在 Supabase SQL Editor 执行 `202610100001_inventory_templates.sql`，再部署前端。迁移会将已耗尽批次归并为每个家庭、同名物品、同储存条件的一条模板（不按单位拆分），随后删除数量为 0 的原始批次；旧批次完整历史不再保留，若需要可先导出 `inventory_items`。数量大于 0 的批次不会删除。
 
-旧记录没有用完时间，首次迁移按 `updated_at` 选取最近的模板，保质期时长取最近创建且日期有效的同名同储存条件记录。此后每次归零都会在同一事务里更新模板并删除耗尽批次，以实际归零时间更新 `learned_at`；新批次没有有效日期时保留模板已有时长。模板用于再次添加时复用信息，不参与库存数量或提醒。保质期时长为购买日到包装到期日，不使用开封后的缩短期限。
+旧记录没有用完时间，首次迁移按 `updated_at` 选取最近的模板，保质期时长取最近创建且日期有效的同名同储存条件记录。此后每次归零都会在同一事务里更新模板并删除耗尽批次，以实际归零时间更新 `learned_at`；新批次没有有效日期时保留模板已有时长。模板用于再次添加时复用信息，也可用于补货建议，不计入现有数量。保质期时长为购买日到记录的提醒日，不使用开封后的缩短期限。
 
 本地数据库集成测试：临时安装 `@electric-sql/pglite` 后，通过 `PGLITE_MODULE=/绝对路径/node_modules/@electric-sql/pglite/dist/index.js node --test tests/inventory-templates.test.mjs` 运行，不连接真实 Supabase。
 
@@ -63,10 +65,10 @@ pnpm dev
 - 每次添加库存（包括从买菜单入库）都会新增未开封批次，不再累加到旧批次。
 - 补货提醒根据该物品所有批次的总剩余数量判断。编辑公共设置会应用到该物品全部批次。
 - 点击“开封”可以选择本批中开封的数量；部分开封会原子拆分成两批，总数量保持不变。开封日期与用完天数可修改或撤销，撤销不会自动合并批次。
-- 到期提醒取包装日期与开封后期限中的较早值。库存按该日期排序，没日期的随后显示；已耗尽批次不显示。
+- 到期提醒取录入日期与开封后期限中的较早值。库存按该日期排序，没日期的随后显示；已耗尽批次不显示。
 
 - 一个账号只能加入一个家庭。
-- 每个家庭有一个邀请码；家庭成员可以查看并修改该家庭的库存。
+- 家庭成员可以查看并修改自己家庭的库存。
 - 库存数量归零后更新添加模板并清理原批次，同名同储存条件只保留一份模板。
 - 每项库存可以单独关闭低库存提醒，关闭后不会出现在买菜单的补货建议。
 - 快速增减使用数据库函数原子更新，避免家庭成员同时操作时互相覆盖。
@@ -75,8 +77,8 @@ pnpm dev
 
 ## 本地保质期规则库
 
-[`src/data/shelfLifeRules.ts`](src/data/shelfLifeRules.ts) 包含第一版常见食物规则、中文别名、常温/冷藏/冷冻期限、保存建议、风险等级和来源链接。添加库存时，应用会按名称和储存区域匹配规则，展示保存建议，并允许用户一键采用按较短期限计算出的建议日期。
+[`src/lib/purchase.ts`](src/lib/purchase.ts) 按名称复用最近的储存位置和单位，名称和单位相同时保留原有标签和补货设置。[`src/data/shelfLifeRules.ts`](src/data/shelfLifeRules.ts) 按名称或别名匹配规则。自动日期优先使用家庭购买规则，再从内置规则的较短期限和同名同储存区的历史时长中取较短值。成熟番茄等会标明按已成熟估算。新批次不会直接套用开封或解冻天数。没有可靠依据的日期会留空。手动指定或清空的日期在切换储存区时保留，点“恢复自动日期”可重新计算。
 
-规则主要参考 USDA FoodKeeper、FoodSafety.gov 冷藏冷冻表和 FDA 保存建议。冷藏期限同时涉及食品安全和品质；冷冻期限通常表示最佳品质。包装上的保存说明和明确日期始终优先，无法确认安全时应丢弃而不是品尝。
+估算仅用于安排提醒，包装上的保存要求和明确日期优先。已有规则附有 USDA、FoodSafety.gov 和 FDA 来源。冷藏牛奶、豆腐、萝卜、四季豆及芹菜的新增参考来自 [Colorado State University Extension 储存表](https://extension.colostate.edu/resource/food-storage-for-safety-and-quality/)。
 
-“规则”Tab 中的修改会写入 `household_shelf_life_rules`，供同一家庭的所有成员同步使用。修改内置规则会创建家庭覆盖版本，可以随时恢复默认；新增的规则则只属于当前家庭。
+在“设置 → 保质期规则”下修改规则后，会通过 `household_shelf_life_rules` 同步给家人。内置规则可恢复默认，新增规则只属于当前家庭。

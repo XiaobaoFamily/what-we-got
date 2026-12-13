@@ -1,27 +1,23 @@
+import { Inventory } from "./Inventory";
+import { AddInventory } from "./AddInventory";
+import { QuickExpiryOptions } from "./QuickExpiryOptions";
+import { DEFAULT_TAGS, ZONES, formatDate, formatQuantity, todayDateValue } from "./stockDisplay";
+import { UNIT_OPTIONS } from "./lib/purchase";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { CaloriesPage } from "./CaloriesPage";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import {
   Archive,
   BookOpenText,
-  Boxes,
-  CalendarDays,
   Cat,
   Flame,
   Check,
   ChevronRight,
   CircleAlert,
-  Copy,
   DoorOpen,
   Eye,
   EyeOff,
-  IceCreamBowl,
-  LayoutDashboard,
-  Lightbulb,
   LoaderCircle,
-  LogOut,
-  Minus,
-  PackagePlus,
   Pencil,
   Plus,
   Refrigerator,
@@ -29,16 +25,12 @@ import {
   Search,
   Settings,
   ShoppingBasket,
-  Snowflake,
   Trash2,
-  Users,
   WifiOff,
   X
 } from "lucide-react";
 import {
-  calculateSuggestedExpiry,
   formatShelfLife,
-  searchShelfLifeRules,
   searchOpeningRules,
   openingSuggestedDays,
   SHELF_LIFE_RULES,
@@ -49,112 +41,40 @@ import {
   type ShelfLifeRule,
   type ShelfLifeStartPoint
 } from "./data/shelfLifeRules";
-import {
-  clearSupabaseConfig,
-  loadSupabaseConfig,
-  makeSupabaseClient,
-  saveSupabaseConfig,
-  validateSupabaseConfig
-} from "./lib/supabase";
-import type { Household, HouseholdShelfLifeRule, InventoryItem, ShoppingList, ShoppingListItem, StorageZone, SupabaseConfig } from "./types";
-import { effectiveExpiry, sortBatches, recentNamedItems, previousShelfLifeDays, restockSuggestions } from "./lib/inventory";
+import { supabase } from "./lib/supabase";
+import type { Household, HouseholdShelfLifeRule, InventoryItem, ShoppingList, ShoppingListItem, StorageZone } from "./types";
+import { effectiveExpiry, sortBatches, restockSuggestions } from "./lib/inventory";
 
-const DEFAULT_TAGS = [
-  "小宝",
-  "蔬菜",
-  "瓜果",
-  "肉类",
-  "预制菜",
-  "调味料",
-  "饮料",
-  "主食",
-  "零食",
-  "烘焙",
-  "乳制品",
-  "日用品"
-];
-
-const UNIT_OPTIONS = ["件", "包", "盒", "瓶", "罐", "袋", "个", "克", "千克", "毫升", "升"];
-const QUICK_EXPIRY_DAYS = [7, 30, 90, 180, 360] as const;
-
-const ZONES: Array<{ key: StorageZone; label: string; icon: typeof Archive; color: string }> = [
-  { key: "pantry", label: "常温", icon: Archive, color: "amber" },
-  { key: "chilled", label: "冷藏", icon: Refrigerator, color: "blue" },
-  { key: "frozen", label: "冷冻", icon: Snowflake, color: "indigo" }
-];
-
-type Tab = "dashboard" | "add" | "inventory" | "shopping" | "calories" | "rules";
+type Tab = "add" | "inventory" | "shopping" | "calories" | "rules";
 
 function App() {
-  const [config, setConfig] = useState<SupabaseConfig | null>(() => loadSupabaseConfig());
-  const client = useMemo(() => (config ? makeSupabaseClient(config) : null), [config]);
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [session, setSession] = useState<Session | null>();
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
-    if (!client) {
-      setSession(null);
-      setAuthReady(true);
-      return;
-    }
-    setAuthReady(false);
-    client.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data } = client.auth.onAuthStateChange((_event, nextSession) => {
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
-      setAuthReady(true);
+      setLogoutError("");
     });
     return () => data.subscription.unsubscribe();
-  }, [client]);
+  }, []);
 
-  if (!config) {
-    return (
-      <ConnectionScreen
-        onConnect={(nextConfig) => {
-          saveSupabaseConfig(nextConfig);
-          setConfig(nextConfig);
-        }}
-      />
-    );
+  async function signOut() {
+    setLogoutError("");
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) setLogoutError("退出失败，请检查网络后再试。");
   }
 
-  if (!authReady || !client) return <FullPageLoader label="正在打开家里的清单…" />;
-
-  if (!session) {
-    return (
-      <AuthScreen
-        client={client}
-        projectUrl={config.url}
-        onChangeConnection={() => {
-          clearSupabaseConfig();
-          setConfig(null);
-        }}
-      />
-    );
-  }
-
-  return (
-    <HouseholdRouter
-      client={client}
-      session={session}
-      onDisconnect={async () => {
-        await client.auth.signOut();
-        clearSupabaseConfig();
-        setConfig(null);
-      }}
-    />
-  );
+  if (session === undefined) return <FullPageLoader label="正在打开家里的清单…" />;
+  if (!session) return <AuthScreen />;
+  return <>
+    <HouseholdRouter key={session.user.id} client={supabase} session={session} onDisconnect={signOut} />
+    {logoutError && <div className="toast" role="alert">{logoutError}</div>}
+  </>;
 }
 
 function Brand() {
-  return (
-    <div className="brand" aria-label="家里有啥">
-      <span className="brand-mark"><IceCreamBowl size={22} strokeWidth={2.4} /></span>
-      <span>家里有啥</span>
-    </div>
-  );
+  return <div className="brand"><img src={`${import.meta.env.BASE_URL}favicon.svg`} width="36" height="36" alt="" />家里有啥</div>;
 }
 
 function FullPageLoader({ label }: { label: string }) {
@@ -169,133 +89,53 @@ function FullPageLoader({ label }: { label: string }) {
   );
 }
 
-function ConnectionScreen({ onConnect }: { onConnect: (config: SupabaseConfig) => void }) {
-  const [url, setUrl] = useState("");
-  const [anonKey, setAnonKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const next = { url: url.trim(), anonKey: anonKey.trim() };
-    const validationError = validateSupabaseConfig(next);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-    onConnect(next);
-  }
-
-  return (
-    <main className="onboarding-shell">
-      <section className="onboarding-intro">
-        <Brand />
-        <div className="intro-copy">
-          <span className="eyebrow">你的数据，你保管</span>
-          <h1>先连接家庭的<br />Supabase</h1>
-          <p>同一个家庭的所有成员，需要使用同一组 Project URL 和 anon key。</p>
-        </div>
-        <div className="storage-orbit" aria-hidden="true">
-          {ZONES.map(({ key, label, icon: Icon, color }) => (
-            <div className={`orbit-card ${color}`} key={key}>
-              <Icon size={22} />
-              <span>{label}</span>
-            </div>
-          ))}
-          <span className="orbit-cat"><Cat size={27} /></span>
-        </div>
-      </section>
-
-      <section className="onboarding-panel">
-        <form className="setup-card" onSubmit={submit}>
-          <div className="step-label"><span>1</span> 连接数据库</div>
-          <h2>填写公开连接信息</h2>
-          <p className="muted">在 Supabase 项目的 Settings → API 中可以找到。请勿填写 service_role key。</p>
-          <label>
-            Project URL
-            <input
-              type="url"
-              placeholder="https://xxxx.supabase.co"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              autoComplete="url"
-              required
-            />
-          </label>
-          <label>
-            Anon / publishable key
-            <div className="password-field">
-              <input
-                type={showKey ? "text" : "password"}
-                placeholder="eyJhbGciOi…"
-                value={anonKey}
-                onChange={(event) => setAnonKey(event.target.value)}
-                autoComplete="off"
-                required
-              />
-              <button type="button" className="icon-button" onClick={() => setShowKey(!showKey)} aria-label={showKey ? "隐藏密钥" : "显示密钥"}>
-                {showKey ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </label>
-          {error && <p className="form-error"><CircleAlert size={16} /> {error}</p>}
-          <button className="primary-button" type="submit">连接并继续 <ChevronRight size={18} /></button>
-          <div className="security-note"><Check size={15} /> 配置只保存在这台设备上</div>
-        </form>
-      </section>
-    </main>
-  );
-}
-
-function AuthScreen({ client, projectUrl, onChangeConnection }: { client: SupabaseClient; projectUrl: string; onChangeConnection: () => void }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+function AuthScreen() {
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading) return;
+    const form = new FormData(event.currentTarget);
     setLoading(true);
     setError("");
-    setMessage("");
-    const result = mode === "signin"
-      ? await client.auth.signInWithPassword({ email, password })
-      : await client.auth.signUp({ email, password });
-    setLoading(false);
-    if (result.error) {
-      setError(result.error.message === "Invalid login credentials" ? "邮箱或密码不正确" : result.error.message);
-      return;
-    }
-    if (mode === "signup" && !result.data.session) {
-      setMessage("账号已创建，请先到邮箱里完成验证。验证后再回来登录。");
-      setMode("signin");
+    try {
+      const result = await supabase.auth.signInWithPassword({
+        email: String(form.get("email")).trim(),
+        password: String(form.get("password"))
+      });
+      if (result.error) {
+        setError(result.error.code === "invalid_credentials" ? "邮箱或密码不正确" : "登录失败，请稍后再试。");
+      }
+    } catch {
+      setError("暂时无法登录，请检查网络。");
+    } finally {
+      setLoading(false);
     }
   }
 
-  return (
-    <main className="auth-page">
-      <header className="auth-header"><Brand /></header>
-      <section className="auth-card">
-        <div className="auth-illustration" aria-hidden="true"><Boxes size={42} /><span><Cat size={22} /></span></div>
-        <div className="segmented auth-switch">
-          <button className={mode === "signin" ? "active" : ""} onClick={() => setMode("signin")}>登录</button>
-          <button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>创建账号</button>
+  return <main className="auth-page">
+    <section className="auth-card">
+      <Brand />
+      <img className="auth-art" src={`${import.meta.env.BASE_URL}kitchen.svg`} alt="" />
+      <h1>欢迎回家</h1>
+      <form onSubmit={submit}>
+        <label>邮箱<input name="email" type="email" autoComplete="username" autoCapitalize="none" required /></label>
+        <div className="login-password">
+          <label htmlFor="login-password">密码</label>
+          <span className="password-field">
+            <input id="login-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
+            <button type="button" className="icon-button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </span>
         </div>
-        <h1>{mode === "signin" ? "欢迎回家" : "创建你的账号"}</h1>
-        <p className="muted">{mode === "signin" ? "登录后查看家庭库存" : "之后可以创建家庭，或者用邀请码加入"}</p>
-        <form onSubmit={submit}>
-          <label>邮箱<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
-          <label>密码<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={6} required /></label>
-          {error && <p className="form-error"><CircleAlert size={16} /> {error}</p>}
-          {message && <p className="form-success"><Check size={16} /> {message}</p>}
-          <button className="primary-button" disabled={loading}>{loading && <LoaderCircle className="spin" size={17} />}{mode === "signin" ? "登录" : "创建账号"}</button>
-        </form>
-        <button className="text-button connection-link" onClick={onChangeConnection}>切换 Supabase 项目 · {new URL(projectUrl).hostname}</button>
-      </section>
-    </main>
-  );
+        {error && <p role="alert" className="form-error">{error}</p>}
+        <button className="primary-button" disabled={loading}>{loading ? "正在登录…" : "登录"}</button>
+      </form>
+    </section>
+  </main>;
 }
 
 function HouseholdRouter({ client, session, onDisconnect }: { client: SupabaseClient; session: Session; onDisconnect: () => void }) {
@@ -305,9 +145,10 @@ function HouseholdRouter({ client, session, onDisconnect }: { client: SupabaseCl
 
   const loadHousehold = useCallback(async () => {
     setLoading(true);
+    setError("");
     const { data, error: queryError } = await client
       .from("household_members")
-      .select("household_id, households!inner(id,name,invite_code,created_by)")
+      .select("household_id, households!inner(id,name)")
       .eq("user_id", session.user.id)
       .limit(1)
       .maybeSingle();
@@ -324,7 +165,7 @@ function HouseholdRouter({ client, session, onDisconnect }: { client: SupabaseCl
 
   if (loading) return <FullPageLoader label="正在找你的家庭…" />;
   if (error) return <DatabaseError error={error} onRetry={loadHousehold} onDisconnect={onDisconnect} />;
-  if (!household) return <HouseholdSetup client={client} onComplete={loadHousehold} onDisconnect={onDisconnect} />;
+  if (!household) return <DatabaseError error="这个账号还没有关联家庭，请确认登录邮箱。" onRetry={loadHousehold} onDisconnect={onDisconnect} />;
   return <InventoryApp client={client} household={household} email={session.user.email ?? "家庭成员"} onDisconnect={onDisconnect} />;
 }
 
@@ -333,67 +174,19 @@ function DatabaseError({ error, onRetry, onDisconnect }: { error: string; onRetr
     <main className="center-page">
       <section className="error-card">
         <WifiOff size={34} />
-        <h1>还没准备好数据库</h1>
-        <p>请先在这个 Supabase 项目的 SQL Editor 运行仓库里的初始化脚本，然后再试一次。</p>
-        <details><summary>查看错误</summary><code>{error}</code></details>
+        <h1>暂时无法打开家庭库存</h1>
+        <p>{error}</p>
         <button className="primary-button" onClick={onRetry}>再试一次</button>
-        <button className="text-button" onClick={onDisconnect}>更换连接</button>
-      </section>
-    </main>
-  );
-}
-
-function HouseholdSetup({ client, onComplete, onDisconnect }: { client: SupabaseClient; onComplete: () => void; onDisconnect: () => void }) {
-  const [mode, setMode] = useState<"create" | "join">("create");
-  const [name, setName] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setLoading(true);
-    setError("");
-    const result = mode === "create"
-      ? await client.rpc("create_household", { household_name: name.trim() })
-      : await client.rpc("join_household", { code: inviteCode.trim().toUpperCase() });
-    setLoading(false);
-    if (result.error) {
-      setError(mode === "join" && result.error.message.includes("Invalid") ? "邀请码无效，请检查后重试" : result.error.message);
-      return;
-    }
-    onComplete();
-  }
-
-  return (
-    <main className="household-page">
-      <header><Brand /><button className="icon-button" onClick={onDisconnect} aria-label="退出登录"><LogOut size={18} /></button></header>
-      <section className="household-card">
-        <div className="member-stack" aria-hidden="true"><span>你</span><span><Cat size={22} /></span><span>+</span></div>
-        <h1>你要去哪个家？</h1>
-        <p className="muted">创建一个新的家庭，或者输入家人发给你的邀请码。</p>
-        <div className="segmented household-switch">
-          <button className={mode === "create" ? "active" : ""} onClick={() => setMode("create")}>创建家庭</button>
-          <button className={mode === "join" ? "active" : ""} onClick={() => setMode("join")}>输入邀请码</button>
-        </div>
-        <form onSubmit={submit}>
-          {mode === "create" ? (
-            <label>家庭名称<input value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：小宝的家" maxLength={40} required /></label>
-          ) : (
-            <label>家庭邀请码<input className="invite-input" value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} placeholder="例如：A3F9C2D8" maxLength={10} required /></label>
-          )}
-          {error && <p className="form-error"><CircleAlert size={16} /> {error}</p>}
-          <button className="primary-button" disabled={loading}>{loading && <LoaderCircle className="spin" size={17} />}{mode === "create" ? "创建并开始" : "加入这个家"}</button>
-        </form>
+        <button className="text-button" onClick={onDisconnect}>退出登录</button>
       </section>
     </main>
   );
 }
 
 function InventoryApp({ client, household, email, onDisconnect }: { client: SupabaseClient; household: Household; email: string; onDisconnect: () => void }) {
-  const [tab, setTab] = useState<Tab>("dashboard");
+  const [tab, setTab] = useState<Tab>("inventory");
   const [items, setItems] = useState<InventoryItem[]>([]);
-  // Zero-quantity template snapshots are only used by the add form.
+  // Depleted templates can suggest purchases but must never count as available food.
   const stockedItems = items.filter((item) => Number(item.quantity) > 0);
   const [ruleOverrides, setRuleOverrides] = useState<HouseholdShelfLifeRule[]>([]);
   const [rulesLoading, setRulesLoading] = useState(true);
@@ -448,12 +241,17 @@ function InventoryApp({ client, household, email, onDisconnect }: { client: Supa
 
   useEffect(() => {
     void loadItems();
+    const refresh = () => { if (!document.hidden) void loadItems(); };
+    document.addEventListener("visibilitychange", refresh);
     const channel = client
       .channel(`inventory-${household.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_items", filter: `household_id=eq.${household.id}` }, () => void loadItems())
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory_templates", filter: `household_id=eq.${household.id}` }, () => void loadItems())
       .subscribe();
-    return () => { void client.removeChannel(channel); };
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      void client.removeChannel(channel);
+    };
   }, [client, household.id, loadItems]);
 
   useEffect(() => {
@@ -510,13 +308,16 @@ function InventoryApp({ client, household, email, onDisconnect }: { client: Supa
   }
 
   const tabs: Array<{ id: Tab; label: string; icon: typeof Archive }> = [
-    { id: "dashboard", label: "看板", icon: LayoutDashboard },
-    { id: "add", label: "添加", icon: PackagePlus },
-    { id: "inventory", label: "库存", icon: Boxes },
-    { id: "shopping", label: "买菜单", icon: ShoppingBasket },
-    { id: "calories", label: "热量表", icon: Flame },
-    { id: "rules", label: "规则", icon: BookOpenText }
+    { id: "inventory", label: "库存", icon: Refrigerator },
+    { id: "add", label: "入库", icon: Plus },
+    { id: "shopping", label: "买菜单", icon: ShoppingBasket }
   ];
+
+  function navigate(nextTab: Tab) {
+    setShowSettings(false);
+    setTab(nextTab);
+    window.scrollTo(0, 0);
+  }
 
   return (
     <div className="app-shell">
@@ -524,20 +325,18 @@ function InventoryApp({ client, household, email, onDisconnect }: { client: Supa
         <Brand />
         <nav className="desktop-tabs" aria-label="主要页面">
           {tabs.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><Icon size={18} /> {label}</button>
+            <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={18} /> {label}</button>
           ))}
         </nav>
-        <button className="household-button" onClick={() => setShowSettings(true)}><span><Users size={17} /></span><span className="household-button-name">{household.name}</span><Settings size={17} /></button>
+        <button className="household-button" aria-label="家庭设置和更多功能" onClick={() => setShowSettings(true)}><span className="household-button-name">{household.name}</span><Settings size={18} /></button>
       </header>
 
       <main className="app-main">
         {error && <div className="inline-error"><CircleAlert size={18} /> {error}<button onClick={loadItems}>重试</button></div>}
-        {loading ? <ContentLoader /> : tab === "dashboard" ? (
-          <Dashboard items={stockedItems} />
-        ) : tab === "add" ? (
-          <AddInventory client={client} household={household} items={items} shelfLifeRules={effectiveShelfLifeRules} onSaved={() => { void loadItems(); setToast("已放进库存"); setTab("inventory"); }} />
+        {loading ? <ContentLoader /> : tab === "add" ? (
+          <AddInventory client={client} household={household} items={items} shelfLifeRules={effectiveShelfLifeRules} onSaved={(more) => { void loadItems(); if (!more) { setToast("已放进库存"); navigate("inventory"); } }} />
         ) : tab === "inventory" ? (
-          <Inventory items={stockedItems} onChangeQuantity={changeQuantity} onSetQuantity={setQuantity} onEdit={setEditingItem} onOpen={setOpeningItem} onDelete={deleteItem} />
+          <Inventory items={stockedItems} onAdd={() => navigate("add")} onChangeQuantity={changeQuantity} onSetQuantity={setQuantity} onEdit={setEditingItem} onOpen={setOpeningItem} onDelete={deleteItem} />
         ) : tab === "shopping" ? (
           <ShoppingPage
             client={client}
@@ -567,12 +366,12 @@ function InventoryApp({ client, household, email, onDisconnect }: { client: Supa
 
       <nav className="mobile-tabs" aria-label="主要页面">
         {tabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}><Icon size={21} /><span>{label}</span></button>
+          <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={21} /><span>{label}</span></button>
         ))}
       </nav>
 
       {showSettings && (
-        <SettingsPanel household={household} email={email} onClose={() => setShowSettings(false)} onDisconnect={onDisconnect} onToast={setToast} />
+        <SettingsPanel household={household} email={email} onClose={() => setShowSettings(false)} onDisconnect={onDisconnect} navigate={navigate} />
       )}
       {editingItem && (
         <EditInventoryPanel
@@ -597,398 +396,6 @@ function ContentLoader() {
   return <div className="content-loader"><LoaderCircle className="spin" /><span>正在整理库存…</span></div>;
 }
 
-function Dashboard({ items }: { items: InventoryItem[] }) {
-
-  return (
-    <div className="page dashboard-page">
-      <div className="page-heading dashboard-heading">
-        <div><span className="eyebrow">今天先看这些</span><h1>家里还有什么？</h1></div>
-      </div>
-
-      <DashboardInventory items={items} />
-    </div>
-  );
-}
-
-function DashboardInventory({ items }: { items: InventoryItem[] }) {
-  const [copyMessage, setCopyMessage] = useState("");
-  const [manualPrompt, setManualPrompt] = useState("");
-  const [extraIngredientIds, setExtraIngredientIds] = useState<string[]>([]);
-  const usableItems = sortBatches(items).filter((item) => Number(item.quantity) > 0 && !(item.tags ?? []).some((tag) => ["小宝", "日用品"].includes(tag)) && (!effectiveExpiry(item) || daysUntil(effectiveExpiry(item)!) >= 0));
-  const isMainIngredient = (item: InventoryItem) => item.tags?.some((tag) => ["蔬菜", "肉类"].includes(tag));
-  const extraOptions = usableItems.filter((item) => !isMainIngredient(item));
-  const selectedExtras = extraOptions.filter((item) => extraIngredientIds.includes(item.id));
-  async function copyMealPrompt() {
-    const available = usableItems.filter((item) => isMainIngredient(item) || extraIngredientIds.includes(item.id));
-    if (!available.length) {
-      setCopyMessage("暂无可用食材，请检查库存标签或选择其他食材。");
-      setManualPrompt("");
-      return;
-    }
-    const categories = ["蔬菜", "肉类"];
-    const groups = new Map<string, string[]>();
-    for (const item of available) {
-      const category = categories.find((tag) => item.tags?.includes(tag)) ?? "其他食材";
-      const description = `${item.name}（${formatQuantity(item.quantity)} ${item.unit}）`;
-      groups.set(category, [...(groups.get(category) ?? []), description]);
-    }
-    const prompt = [
-      "请以下面的食材为主，根据小红书、抖音和下厨房上的中餐热门做法推荐 3 个两人份做饭方案，每个方案 2 道菜，油烟少。调料和辅料自行搭配。列出菜名、用量和简短做法。",
-      "至少 1 个方案使用你 memory 中保存的我们家的低油烟菜谱；如果无法读取或没有相关菜谱，请说明，不要编造。",
-      "可以额外推荐购买 1–2 样食材来丰富搭配，优先利用现有食材，并单独列出需要购买的食材及用量。",
-      ...[...categories, ...(selectedExtras.length ? ["其他食材"] : [])].map((category) => `${category}：${groups.get(category)?.join("；") ?? "暂无"}`)
-    ].join("\n\n");
-    try {
-      await navigator.clipboard.writeText(prompt);
-      setManualPrompt("");
-      setCopyMessage("已复制，可直接粘贴给 AI。");
-    } catch {
-      setManualPrompt(prompt);
-      setCopyMessage("自动复制失败，请长按下方文字或全选后手动复制。");
-    }
-  }
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [zone, setZone] = useState<StorageZone | "all">("all");
-  const [showMoreTags, setShowMoreTags] = useState(false);
-  const quickTags = ["蔬菜", "瓜果", "肉类", "乳制品"];
-  const tags = Array.from(new Set([...DEFAULT_TAGS, ...items.flatMap((item) => item.tags ?? [])]));
-  const moreTags = tags.filter((tag) => !quickTags.includes(tag));
-  const moreSelectedCount = selectedTags.filter((tag) => !quickTags.includes(tag)).length;
-  const filtered = sortBatches(items).filter((item) =>
-    (zone === "all" || item.storage_zone === zone)
-    && (selectedTags.length === 0 || selectedTags.some((tag) => item.tags?.includes(tag)))
-  );
-  const toggleTag = (tag: string) => setSelectedTags((current) => current.includes(tag) ? current.filter((entry) => entry !== tag) : [...current, tag]);
-  return <section className="dashboard-list stock-overview">
-    <header><span className="list-title-icon"><Boxes size={19} /></span><span><h2>库存总览</h2><p>到期近的在前 · 仅显示剩余库存</p></span><strong aria-label="批次数量">{filtered.length}</strong></header>
-    <div className="overview-tags"><button onClick={() => void copyMealPrompt()}><Copy size={14} /> 复制做饭 Prompt</button><span className="overview-filter-note">蔬菜、肉类 · 3 个方案 · 每方案 2 道菜 · 少油烟</span></div>
-    <details className="meal-prompt-fallback">
-      <summary>添加其他食材{selectedExtras.length > 0 ? ` · 已选 ${selectedExtras.length} 项` : "（可选）"}</summary>
-      <div className="overview-more-tags" role="group" aria-label="做饭 Prompt 的其他食材">
-        {extraOptions.length ? extraOptions.map((item) => <label key={item.id}><input type="checkbox" checked={extraIngredientIds.includes(item.id)} onChange={(event) => { setExtraIngredientIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)); setCopyMessage(""); setManualPrompt(""); }} />{item.name} · {formatQuantity(item.quantity)} {item.unit}{effectiveExpiry(item) ? ` · ${formatDate(effectiveExpiry(item)!)} 到期` : ""}</label>) : <span>暂无其他可用库存食材</span>}
-      </div>
-    </details>
-    {copyMessage && <p className="overview-filter-note" role="status">{copyMessage}</p>}
-    {manualPrompt && <label className="meal-prompt-fallback">做饭 Prompt<textarea readOnly rows={8} value={manualPrompt} onFocus={(event) => event.currentTarget.select()} /></label>}
-    <div className="overview-tags overview-zones" role="group" aria-label="储存位置筛选">
-      <button aria-pressed={zone === "all"} className={zone === "all" ? "active" : ""} onClick={() => setZone("all")}>全部位置</button>
-      {ZONES.map((entry) => <button key={entry.key} aria-pressed={zone === entry.key} className={zone === entry.key ? "active" : ""} onClick={() => setZone(entry.key)}>{entry.label}</button>)}
-    </div>
-    <div className="overview-tags" role="group" aria-label="库存标签筛选">
-      {quickTags.map((tag) => <button key={tag} aria-pressed={selectedTags.includes(tag)} className={selectedTags.includes(tag) ? "active" : ""} onClick={() => toggleTag(tag)}>{tag}</button>)}
-      <button aria-expanded={showMoreTags} aria-controls="overview-more-tags" className={moreSelectedCount ? "active" : ""} onClick={() => setShowMoreTags((current) => !current)}>更多标签{moreSelectedCount > 0 ? ` · ${moreSelectedCount}` : ""} {showMoreTags ? "▴" : "▾"}</button>
-    </div>
-    {showMoreTags && <div id="overview-more-tags" className="overview-more-tags" role="group" aria-label="更多库存标签">
-      {moreTags.map((tag) => <label key={tag}><input type="checkbox" checked={selectedTags.includes(tag)} onChange={() => toggleTag(tag)} />{tag}</label>)}
-      <button className="text-button" onClick={() => setShowMoreTags(false)}>收起</button>
-    </div>}
-    {(zone !== "all" || selectedTags.length > 0) && <div className="overview-tags overview-selected" aria-label="当前筛选条件">
-      {zone !== "all" && <button onClick={() => setZone("all")} aria-label="移除储存位置筛选">{ZONES.find((entry) => entry.key === zone)?.label} ×</button>}
-      {selectedTags.map((tag) => <button key={tag} onClick={() => toggleTag(tag)} aria-label={`移除标签 ${tag}`}>{tag} ×</button>)}
-      <button onClick={() => { setZone("all"); setSelectedTags([]); setShowMoreTags(false); }}>清除筛选</button>
-    </div>}
-    {selectedTags.length > 1 && <p className="overview-filter-note">所选位置内，匹配任意一个标签</p>}
-    {!filtered.length ? <div className="empty-state">{items.length ? "没有符合条件的库存，试试其他位置或标签。" : "还没有库存记录。"}</div> : <div className="overview-rows">{filtered.map((item) => {
-      const date = effectiveExpiry(item);
-      const days = date ? daysUntil(date) : null;
-      const empty = Number(item.quantity) === 0;
-      const tone = empty ? "out" : days !== null && days < 0 ? "expired" : days !== null && days <= 7 ? "soon" : "";
-      return <article key={item.id} className={`overview-row ${tone}`}>
-        <div className="overview-name"><strong>{item.name}</strong><small>{ZONES.find((zone) => zone.key === item.storage_zone)?.label} · {item.opened_on ? "已开封" : "未开封"}{item.purchased_on && ` · ${formatDate(item.purchased_on)} 购买`}</small></div>
-        <span className="overview-amount">{formatQuantity(item.quantity)} {item.unit}</span>
-        <div className="overview-expiry"><strong>{empty ? "已用完" : date ? expiryLabel(date) : "未设置日期"}</strong>{date && <small>{formatDate(date)}</small>}</div>
-      </article>;
-    })}</div>}
-  </section>;
-}
-
-
-function AddInventory({ client, household, items, shelfLifeRules, onSaved, initialName = "", embedded = false, shoppingItemId }: { client: SupabaseClient; household: Household; items: InventoryItem[]; shelfLifeRules: ShelfLifeRule[]; onSaved: () => void; initialName?: string; embedded?: boolean; shoppingItemId?: string }) {
-  const products = recentNamedItems(items);
-  const initialMatches = products.filter((item) => initialName.trim() && item.name.trim().toLocaleLowerCase() === initialName.trim().toLocaleLowerCase());
-  const suggestedExisting = initialMatches.length === 1 ? initialMatches[0] : undefined;
-  const [existingId, setExistingId] = useState(suggestedExisting?.product_id ?? "");
-  const [itemName, setItemName] = useState(suggestedExisting?.name ?? initialName);
-  const [zone, setZone] = useState<StorageZone>(suggestedExisting?.storage_zone ?? "pantry");
-  const [tags, setTags] = useState<string[]>(suggestedExisting?.tags ?? []);
-  const [customTag, setCustomTag] = useState("");
-  const [shelfLifeStartDate, setShelfLifeStartDate] = useState(() => todayDateValue());
-  const [purchasedOn, setPurchasedOn] = useState(todayDateValue());
-  const initialDays = suggestedExisting ? previousShelfLifeDays(items, suggestedExisting.name, suggestedExisting.storage_zone) : null;
-  const [historyDays, setHistoryDays] = useState<number | null>(initialDays);
-  const [expiresOn, setRawExpiryValue] = useState(() => initialDays === null ? "" : dateAfterDays(todayDateValue(), initialDays) ?? "");
-  function setExpiryValue(value: string | null) { setRawExpiryValue(value ?? ""); }
-  function setExpiresOn(value: string) { setHistoryDays(null); setExpiryValue(value); }
-  const [lowStockEnabled, setLowStockEnabled] = useState(suggestedExisting?.low_stock_enabled !== false);
-  const [selectedRuleId, setSelectedRuleId] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [formKey, setFormKey] = useState(0);
-
-  const existing = products.find((item) => item.product_id === existingId);
-  const nameMatches = itemName.trim() ? products.filter((item) => item.name.toLocaleLowerCase().includes(itemName.trim().toLocaleLowerCase())) : [];
-
-  function matchExistingName() {
-    const exact = nameMatches.filter((item) => item.name.trim().toLocaleLowerCase() === itemName.trim().toLocaleLowerCase());
-    if (exact.length === 1) chooseExisting(exact[0].product_id);
-  }
-
-  const shelfLifeMatches = useMemo(
-    () => searchShelfLifeRules(itemName, { storageZone: zone, limit: 4, rules: shelfLifeRules }),
-    [itemName, shelfLifeRules, zone]
-  );
-  const selectedMatch = shelfLifeMatches.find((match) => match.rule.id === selectedRuleId) ?? shelfLifeMatches[0];
-  const selectedGuidance = selectedMatch?.guidance ?? null;
-  const suggestedExpiry = selectedGuidance
-    ? calculateSuggestedExpiry(selectedGuidance, shelfLifeStartDate)
-    : null;
-
-  function chooseExisting(nextId: string) {
-    setExistingId(nextId);
-    setShelfLifeStartDate(todayDateValue());
-    setSelectedRuleId("");
-    const selected = products.find((item) => item.product_id === nextId);
-    setItemName(selected?.name ?? initialName);
-    setZone(selected?.storage_zone ?? "pantry");
-    setTags(selected?.tags ?? []);
-    const days = selected ? previousShelfLifeDays(items, selected.name, selected.storage_zone) : null;
-    setHistoryDays(days);
-    setExpiryValue(days === null ? "" : dateAfterDays(todayDateValue(), days));
-    setLowStockEnabled(selected?.low_stock_enabled !== false);
-  }
-
-  function toggleTag(tag: string) {
-    setTags((current) => current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]);
-  }
-
-  function addCustomTag() {
-    const next = customTag.trim();
-    if (next && !tags.includes(next)) setTags((current) => [...current, next]);
-    setCustomTag("");
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const amount = Number(form.get("quantity")) || 0;
-    if (loading) return;
-    if (!itemName.trim() || itemName.trim().length > 80 || !Number.isFinite(amount) || amount < 0) {
-      setError("请填写 1–80 字的名称和有效数量。");
-      return;
-    }
-    const savedExpiresOn = String(form.get("expires_on") || "") || null;
-    setLoading(true);
-    setError("");
-    const batch = {
-        household_id: household.id,
-        product_id: existing?.unit === String(form.get("unit")) ? existing.product_id : undefined,
-        name: existing?.name ?? itemName.trim(),
-        storage_zone: zone,
-        quantity: amount,
-        unit: String(form.get("unit")),
-        low_stock_enabled: lowStockEnabled,
-        low_stock_threshold: existing?.low_stock_threshold ?? (Number(form.get("low_stock_threshold")) || 0),
-        expires_on: savedExpiresOn,
-        purchased_on: purchasedOn || null,
-        tags,
-        notes: String(form.get("notes") || "") || null
-      };
-    const result = shoppingItemId
-      ? await client.rpc("stock_shopping_item", { shopping_item_id: shoppingItemId, batch })
-      : await client.from("inventory_items").insert(batch);
-    const saveError = result.error;
-    setLoading(false);
-    if (saveError) {
-      setError(saveError.message);
-      return;
-    }
-    setExistingId("");
-    setItemName("");
-    setTags([]);
-    setZone("pantry");
-    setShelfLifeStartDate(todayDateValue());
-    setPurchasedOn(todayDateValue());
-    setExpiresOn("");
-    setLowStockEnabled(true);
-    setSelectedRuleId("");
-    setFormKey((value) => value + 1);
-    onSaved();
-  }
-
-  return (
-    <div className={`page add-page ${embedded ? "embedded-add-page" : ""}`}>
-      {!embedded && <div className="page-heading"><div><span className="eyebrow">每次购买，独立记录日期</span><h1>添加库存批次</h1></div><p>选择常用物品，新建一批库存。</p></div>}
-      <form className="inventory-form" onSubmit={submit} key={`${formKey}-${existingId}`}>
-        <section className="form-section quick-existing">
-          <div className="section-number">01</div>
-          <div className="section-content">
-            <h2>这是什么？</h2>
-            <label>快速选择已有物品
-              <select value={existingId} onChange={(event) => chooseExisting(event.target.value)}>
-                <option value="">＋ 新物品（同名同单位自动归为同一种）</option>
-                {products.map((item) => <option key={item.product_id} value={item.product_id}>{item.name}</option>)}
-              </select>
-            </label>
-            {!existing && <>
-              <label>名称<input name="name" value={itemName} onChange={(event) => { setItemName(event.target.value); setSelectedRuleId(""); }} onBlur={matchExistingName} placeholder="例如：鸡胸肉、草莓、猫罐头" maxLength={80} required /></label>
-              {nameMatches.length > 0 && <div className="overview-tags" role="group" aria-label="匹配的已有物品">
-                {nameMatches.map((item) => <button type="button" key={item.product_id} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseExisting(item.product_id)}>{item.name}</button>)}
-              </div>}
-              <small className="muted">按名称自动沿用上次记录，本批单位可自由选择。</small>
-            </>}
-            {existing && <div className="selected-existing"><Check size={17} /><span>为「{existing.name}」新建未开封批次，已沿用上次储存条件、标签和补货设置；单位和日期可调整。</span></div>}
-          </div>
-        </section>
-
-        <section className="form-section">
-          <div className="section-number">02</div>
-          <div className="section-content">
-            <h2>放在哪里？</h2>
-            <div className="zone-picker">
-              {ZONES.map(({ key, label, icon: Icon, color }) => (
-                <button type="button" key={key} className={`${color} ${zone === key ? "selected" : ""}`} onClick={() => {
-                  if (key === zone) return;
-                  setZone(key);
-                  if (existing && (historyDays !== null || !expiresOn)) {
-                    const days = previousShelfLifeDays(items, existing.name, key);
-                    setHistoryDays(days);
-                    setExpiryValue(days !== null && shelfLifeStartDate ? dateAfterDays(shelfLifeStartDate, days) : "");
-                  }
-                }}><Icon size={22} /><span>{label}</span>{zone === key && <Check size={15} />}</button>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="form-section">
-          <div className="section-number">03</div>
-          <div className="section-content">
-            <h2>数量和日期</h2>
-            <div className="form-grid two">
-              <label>本批数量<input type="number" name="quantity" defaultValue="1" min="0" step="0.01" required /></label>
-              <label>单位<select name="unit" defaultValue={existing?.unit ?? "件"}>{existing && !UNIT_OPTIONS.includes(existing.unit) && <option>{existing.unit}</option>}{UNIT_OPTIONS.map((unit) => <option key={unit}>{unit}</option>)}</select></label>
-            </div>
-            <fieldset className="stock-reminder-setting shared-product-fields" disabled={Boolean(existing)}>
-              <label className="checkbox-setting"><input type="checkbox" checked={lowStockEnabled} onChange={(event) => setLowStockEnabled(event.target.checked)} /><span><strong>需要低库存提醒</strong><small>数量不足时显示在买菜单的“补货建议”</small></span></label>
-              {lowStockEnabled ? <label>提醒阈值数量<input type="number" name="low_stock_threshold" defaultValue={existing?.low_stock_threshold ?? 1} min="0" step="0.1" required /></label> : <input type="hidden" name="low_stock_threshold" value={existing?.low_stock_threshold ?? 1} />}
-            </fieldset>
-            <div className="date-grid">
-              <label>购买日期<span className="native-date-shell"><input type="date" value={purchasedOn} max={todayDateValue()} onChange={(event) => setPurchasedOn(event.target.value)} /></span><small className="muted">与下面的保质期起算日期分别记录</small></label>
-              <label>{selectedGuidance ? `${shelfLifeStartLabel(selectedGuidance.startFrom)}日期` : "购买 / 制作日期"}<span className="native-date-shell"><input type="date" value={shelfLifeStartDate} onChange={(event) => { setShelfLifeStartDate(event.target.value); if (historyDays !== null) setExpiryValue(event.target.value ? dateAfterDays(event.target.value, historyDays) : ""); }} /></span></label>
-              <label>保质期 / 最佳食用日期<span className="native-date-shell"><input type="date" name="expires_on" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} /></span></label>
-            </div>
-            <QuickExpiryOptions startDate={shelfLifeStartDate} value={expiresOn} onChange={setExpiresOn} />
-            {historyDays !== null && <p className="muted">已按同名、同储存条件的历史记录预填 {historyDays} 天（购买日到到期日），可按本批包装日期调整。</p>}
-
-            {itemName.trim() && selectedMatch && selectedGuidance ? (
-              <section className={`shelf-life-suggestion risk-${selectedMatch.rule.riskLevel}`} aria-live="polite">
-                <header>
-                  <span className="suggestion-icon"><Lightbulb size={19} /></span>
-                  <span><small>规则库建议</small><strong>{selectedMatch.rule.name} · {formatShelfLife(selectedGuidance)}</strong></span>
-                  <span className="risk-label">{riskLevelLabel(selectedMatch.rule.riskLevel)}</span>
-                </header>
-
-                {shelfLifeMatches.length > 1 && (
-                  <div className="rule-choices" aria-label="选择匹配的食品类型">
-                    <span>更准确地选择：</span>
-                    {shelfLifeMatches.map((match) => (
-                      <button
-                        type="button"
-                        key={match.rule.id}
-                        className={match.rule.id === selectedMatch.rule.id ? "selected" : ""}
-                        onClick={() => setSelectedRuleId(match.rule.id)}
-                      >
-                        {match.rule.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <div className="suggestion-summary">
-                  <span>从{shelfLifeStartLabel(selectedGuidance.startFrom)}日期开始，按较短期限计算。</span>
-                  {selectedGuidance.labelFirst && <span className="suggestion-chip">包装日期优先</span>}
-                  {selectedGuidance.qualityOnly && <span className="suggestion-chip">最佳品质建议</span>}
-                </div>
-
-                {suggestedExpiry ? (
-                  <button
-                    type="button"
-                    className={`use-suggested-date ${expiresOn === suggestedExpiry ? "used" : ""}`}
-                    onClick={() => setExpiresOn(suggestedExpiry)}
-                  >
-                    {expiresOn === suggestedExpiry ? <Check size={17} /> : <CalendarDays size={17} />}
-                    {expiresOn === suggestedExpiry ? "已使用建议日期" : `使用建议日期 · ${formatDate(suggestedExpiry)}`}
-                  </button>
-                ) : (
-                  <p className="label-date-required">该食品没有统一天数，请查看包装后手动填写日期。</p>
-                )}
-
-                <ul className="storage-advice">
-                  {selectedGuidance.advice.map((advice) => <li key={advice}>{advice}</li>)}
-                </ul>
-                {selectedGuidance.warning && <p className="shelf-life-warning"><CircleAlert size={16} />{selectedGuidance.warning}</p>}
-              </section>
-            ) : itemName.trim().length >= 2 ? (
-              <p className="no-shelf-life-match"><Lightbulb size={16} />规则库暂时没有匹配项，请手动填写日期。</p>
-            ) : null}
-          </div>
-        </section>
-
-        <section className="form-section">
-          <div className="section-number">04</div>
-          <div className="section-content">
-            <h2>贴上标签 <small>可以多选</small></h2>
-            <fieldset className="shared-product-fields" disabled={Boolean(existing)}>
-            <div className="tag-picker">
-              {DEFAULT_TAGS.map((tag) => <button type="button" key={tag} className={tags.includes(tag) ? "selected" : ""} onClick={() => toggleTag(tag)}>{tag === "小宝" && <Cat size={15} />}{tag}{tags.includes(tag) && <Check size={14} />}</button>)}
-              {tags.filter((tag) => !DEFAULT_TAGS.includes(tag)).map((tag) => <button type="button" key={tag} className="selected" onClick={() => toggleTag(tag)}>{tag}<X size={14} /></button>)}
-            </div>
-            <div className="custom-tag"><input value={customTag} onChange={(event) => setCustomTag(event.target.value)} placeholder="自定义标签" maxLength={20} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomTag(); } }} /><button type="button" onClick={addCustomTag}>添加</button></div>
-            </fieldset>
-            {existing && <small className="muted">物品标签和补货提醒可在库存编辑中统一修改。</small>}
-            <label>本批备注 <span className="optional">可选</span><textarea name="notes" rows={3} maxLength={500} placeholder="例如：本次购买的包装规格" /></label>
-          </div>
-        </section>
-        {error && <p className="form-error"><CircleAlert size={16} /> {error}</p>}
-        <div className="form-actions"><button className="primary-button save-button" disabled={loading}>{loading ? <LoaderCircle className="spin" size={18} /> : <PackagePlus size={18} />}保存新批次</button></div>
-      </form>
-    </div>
-  );
-}
-
-function QuickExpiryOptions({ startDate, value, onChange }: { startDate: string; value: string; onChange: (date: string) => void }) {
-  return (
-    <div className="quick-expiry-options">
-      <span>快速保质期</span>
-      <div>
-        {QUICK_EXPIRY_DAYS.map((days) => {
-          const date = dateAfterDays(startDate, days);
-          return (
-            <button
-              type="button"
-              key={days}
-              className={date && value === date ? "selected" : ""}
-              disabled={!date}
-              onClick={() => { if (date) onChange(date); }}
-              aria-label={`设置为从起算日起 ${days} 天`}
-            >
-              {days} 天
-              {date && value === date && <Check size={13} />}
-            </button>
-          );
-        })}
-      </div>
-      <small>从上方的起算日期开始计算</small>
-    </div>
-  );
-}
-
-
-type CheckedPurchase = {
-  item: ShoppingListItem;
-  listComplete: boolean;
-};
-
 function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInventorySaved, onToast }: { client: SupabaseClient; household: Household; inventoryItems: InventoryItem[]; shelfLifeRules: ShelfLifeRule[]; onInventorySaved: () => void; onToast: (message: string) => void }) {
   const [lists, setLists] = useState<ShoppingList[]>([]);
   const [listItems, setListItems] = useState<ShoppingListItem[]>([]);
@@ -999,8 +406,7 @@ function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInv
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [pendingPurchase, setPendingPurchase] = useState<CheckedPurchase | null>(null);
-  const [inventoryCandidate, setInventoryCandidate] = useState<CheckedPurchase | null>(null);
+  const [inventoryCandidate, setInventoryCandidate] = useState<ShoppingListItem | null>(null);
   const [pendingClearList, setPendingClearList] = useState<ShoppingList | null>(null);
   const [addingSuggestion, setAddingSuggestion] = useState(false);
   const restock = restockSuggestions(inventoryItems);
@@ -1130,35 +536,14 @@ function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInv
       void loadShopping();
       return;
     }
-    if (checked) {
-      const siblings = nextItems.filter((entry) => entry.shopping_list_id === item.shopping_list_id);
-      const listComplete = siblings.length > 0 && siblings.every((entry) => entry.checked);
-      if (!item.stocked_at) setPendingPurchase({ item: updatedItem, listComplete });
-      else if (listComplete) setPendingClearList(lists.find((list) => list.id === item.shopping_list_id) ?? null);
-    }
   }
 
-  function finishPurchasePrompt(recordInventory: boolean) {
-    if (!pendingPurchase) return;
-    const completed = pendingPurchase;
-    setPendingPurchase(null);
-    if (recordInventory) {
-      setInventoryCandidate(completed);
-      return;
-    }
-    if (completed.listComplete) setPendingClearList(lists.find((list) => list.id === completed.item.shopping_list_id) ?? null);
-  }
-
-  function finishInventoryRecord(saved: boolean) {
+  function finishInventoryRecord() {
     if (!inventoryCandidate) return;
-    const completed = inventoryCandidate;
+    setListItems((current) => current.map((entry) => entry.id === inventoryCandidate.id ? { ...entry, stocked_at: new Date().toISOString() } : entry));
     setInventoryCandidate(null);
-    if (saved) {
-      setListItems((current) => current.map((entry) => entry.id === completed.item.id ? { ...entry, stocked_at: new Date().toISOString() } : entry));
-      void loadShopping();
-      onInventorySaved();
-    }
-    if (completed.listComplete) setPendingClearList(lists.find((list) => list.id === completed.item.shopping_list_id) ?? null);
+    void loadShopping();
+    onInventorySaved();
   }
 
   async function clearCompletedList() {
@@ -1176,28 +561,25 @@ function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInv
 
   return (
     <div className="page shopping-page">
-      <div className="page-heading shopping-heading"><div><span className="eyebrow">分店记录，买到就勾掉</span><h1>买菜单</h1></div><div className="summary-pill shopping-summary"><strong>{remainingCount}</strong><span>项待购买</span></div></div>
+      <div className="page-heading shopping-heading"><h1>买菜单</h1><button className="text-button" onClick={() => setShowNewList(!showNewList)}><Plus size={18} />新建清单</button></div>
 
       {loadError ? (
         <div className="rules-migration-error"><CircleAlert size={19} /><span><strong>买菜单数据库还没有准备好</strong><small>请先在 Supabase SQL Editor 运行 migration：202609220001_shopping_lists_and_optional_low_stock.sql</small><small>{loadError}</small></span></div>
       ) : loading ? <ContentLoader /> : (
         <>
           <section className="shopping-toolbar">
-            <label>选择买菜单
-              <select value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)} disabled={lists.length === 0}>
+            <select aria-label="选择买菜单" value={selectedListId} onChange={(event) => setSelectedListId(event.target.value)} disabled={lists.length === 0}>
                 {lists.length === 0 ? <option value="">还没有买菜单</option> : lists.map((list) => {
                   const listEntries = listItems.filter((item) => item.shopping_list_id === list.id);
                   const pending = listEntries.filter((item) => !item.checked).length;
                   return <option key={list.id} value={list.id}>{list.name} · {pending} 项未买</option>;
                 })}
-              </select>
-            </label>
-            <button className="secondary-button" onClick={() => setShowNewList((current) => !current)}><Plus size={17} />新增买菜单</button>
+            </select>
           </section>
 
           {showNewList && <form className="new-shopping-list" onSubmit={addList}><input value={newListName} onChange={(event) => setNewListName(event.target.value)} placeholder="例如：Trader Joe's" maxLength={40} autoFocus /><button className="primary-button" disabled={saving || !newListName.trim()}><Plus size={17} />创建</button><button type="button" className="icon-button" onClick={() => setShowNewList(false)} aria-label="取消新增"><X size={19} /></button></form>}
 
-          <details className="restock-suggestions" open>
+          <details className="restock-suggestions">
             <summary>补货建议 · {restock.length}</summary>
             {!restock.length ? <p className="muted">暂无需要补货的物品</p> : <div>{restock.map((item) => {
               const otherLists = otherListsContaining(item.name);
@@ -1216,7 +598,7 @@ function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInv
                 <button className="shopping-check" onClick={() => void toggleItem(item)} aria-label={item.checked ? `将 ${item.name} 标记为未买` : `将 ${item.name} 标记为已买`}>{item.checked && <Check size={17} />}</button>
                 <button className="shopping-item-name" onClick={() => void toggleItem(item)}>{item.name}</button>
                 <button className="icon-button shopping-item-delete" onClick={() => void deleteItem(item)} aria-label={`删除 ${item.name}`}><Trash2 size={16} /></button>
-                {item.checked && <div className="shopping-stock-action">{item.stocked_at ? <span><Check size={14} />已入库</span> : <button className="batch-open-button" onClick={() => setInventoryCandidate({ item, listComplete: remainingCount === 0 })}>记录库存</button>}</div>}
+                {item.checked && <div className="shopping-stock-action">{item.stocked_at ? <span><Check size={14} />已入库</span> : <button className="batch-open-button" onClick={() => setInventoryCandidate(item)}>记录库存</button>}</div>}
               </div>)}</div>}
               {activeItems.length > 0 && remainingCount === 0 && <div className="shopping-clear-action"><button className="text-button" onClick={() => setPendingClearList(activeList)}>清空已购买项目</button></div>}
             </section>
@@ -1224,8 +606,7 @@ function ShoppingPage({ client, household, inventoryItems, shelfLifeRules, onInv
         </>
       )}
 
-      {pendingPurchase && <DecisionDialog title={`要把「${pendingPurchase.item.name}」记录进库存吗？`} description="这项已经标记为买到；也可以稍后从清单上的“记录库存”按钮入库。" primaryLabel="记录库存" secondaryLabel="稍后入库" onPrimary={() => finishPurchasePrompt(true)} onSecondary={() => finishPurchasePrompt(false)} onClose={() => finishPurchasePrompt(false)} />}
-      {inventoryCandidate && <PurchasedInventoryPanel key={inventoryCandidate.item.id} client={client} household={household} items={inventoryItems} shelfLifeRules={shelfLifeRules} itemName={inventoryCandidate.item.name} shoppingItemId={inventoryCandidate.item.id} onClose={() => finishInventoryRecord(false)} onSaved={() => finishInventoryRecord(true)} />}
+      {inventoryCandidate && <PurchasedInventoryPanel key={inventoryCandidate.id} client={client} household={household} items={inventoryItems} shelfLifeRules={shelfLifeRules} itemName={inventoryCandidate.name} shoppingItemId={inventoryCandidate.id} onClose={() => setInventoryCandidate(null)} onSaved={finishInventoryRecord} />}
       {pendingClearList && <DecisionDialog title={`清空「${pendingClearList.name}」已购买项目？`} description={`其中还有 ${listItems.filter((entry) => entry.shopping_list_id === pendingClearList.id && entry.checked && !entry.stocked_at).length} 项未记录库存。可以先保留，稍后入库；继续清空将移除这些购买项目，不影响已有库存。`} primaryLabel="清空买菜单" secondaryLabel="先保留" onPrimary={() => void clearCompletedList()} onSecondary={() => setPendingClearList(null)} onClose={() => setPendingClearList(null)} />}
     </div>
   );
@@ -1572,129 +953,6 @@ function RulesManager({ client, household, overrides, loading, loadError, onChan
   );
 }
 
-function Inventory({ items, onChangeQuantity, onSetQuantity, onEdit, onOpen, onDelete }: { items: InventoryItem[]; onChangeQuantity: (item: InventoryItem, delta: number) => void; onSetQuantity: (item: InventoryItem, value: number) => void; onEdit: (item: InventoryItem) => void; onOpen: (item: InventoryItem) => void; onDelete: (item: InventoryItem) => void }) {
-  const [zone, setZone] = useState<StorageZone | "all">("all");
-  const [activeTags, setActiveTags] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  const allTags = Array.from(new Set(items.flatMap((item) => item.tags ?? []))).sort((a, b) => {
-    const aIndex = DEFAULT_TAGS.indexOf(a);
-    const bIndex = DEFAULT_TAGS.indexOf(b);
-    return (aIndex < 0 ? 999 : aIndex) - (bIndex < 0 ? 999 : bIndex) || a.localeCompare(b, "zh-CN");
-  });
-  const filtered = sortBatches(items).filter((item) => {
-    const zoneMatch = zone === "all" || item.storage_zone === zone;
-    const queryMatch = !query || item.name.toLowerCase().includes(query.toLowerCase());
-    const tagMatch = activeTags.length === 0 || activeTags.every((tag) => item.tags?.includes(tag));
-    return zoneMatch && queryMatch && tagMatch;
-  });
-
-  function toggleFilter(tag: string) {
-    setActiveTags((current) => current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]);
-  }
-
-  return (
-    <div className="page inventory-page">
-      <div className="page-heading inventory-heading"><div><span className="eyebrow">由近到远看保质期</span><h1>全部库存</h1></div><div className="search-field"><Search size={18} /><input aria-label="搜索库存" placeholder="搜索名称" value={query} onChange={(event) => setQuery(event.target.value)} /></div></div>
-      <div className="inventory-controls">
-        <div className="zone-tabs">
-          <button className={zone === "all" ? "active" : ""} onClick={() => setZone("all")}>全部 <span>{items.length}</span></button>
-          {ZONES.map(({ key, label }) => <button key={key} className={zone === key ? "active" : ""} onClick={() => setZone(key)}>{label} <span>{items.filter((item) => item.storage_zone === key).length}</span></button>)}
-        </div>
-        {allTags.length > 0 && <div className="filter-tags"><span>筛选</span>{allTags.map((tag) => <button key={tag} className={activeTags.includes(tag) ? "active" : ""} onClick={() => toggleFilter(tag)}>{tag === "小宝" && <Cat size={14} />}{tag}</button>)}{activeTags.length > 0 && <button className="clear-filter" onClick={() => setActiveTags([])}>清除</button>}</div>}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="inventory-empty"><Boxes size={34} /><h2>这里还没有库存</h2><p>{items.length ? "换个储存区、标签或关键词试试。" : "从“添加”开始记录家里的东西。"}</p></div>
-      ) : (
-        <div className="inventory-list">
-          {filtered.map((item) => <InventoryRow key={item.id} item={item} onChangeQuantity={onChangeQuantity} onSetQuantity={onSetQuantity} onEdit={onEdit} onOpen={onOpen} onDelete={onDelete} />)}
-        </div>
-      )}
-      <p className="retention-note"><Archive size={16} /> 点击数量可直接输入；用完后自动隐藏，再次添加同名物品时可沿用历史信息。</p>
-    </div>
-  );
-}
-
-function InventoryRow({ item, onChangeQuantity, onSetQuantity, onEdit, onOpen, onDelete }: { item: InventoryItem; onChangeQuantity: (item: InventoryItem, delta: number) => void; onSetQuantity: (item: InventoryItem, value: number) => void; onEdit: (item: InventoryItem) => void; onOpen: (item: InventoryItem) => void; onDelete: (item: InventoryItem) => void }) {
-  const zone = ZONES.find((entry) => entry.key === item.storage_zone)!;
-  const Icon = zone.icon;
-  const expiry = effectiveExpiry(item) ? daysUntil(effectiveExpiry(item)!) : null;
-  return (
-    <article className={`inventory-row ${Number(item.quantity) === 0 ? "out" : ""}`}>
-      <div className={`row-zone ${zone.color}`}><Icon size={21} /><span>{zone.label}</span></div>
-      <div className="row-info">
-        <div className="row-name-line"><h2>{item.name}</h2>{Number(item.quantity) === 0 && <span className="status-chip out">已用完</span>}{expiry !== null && expiry < 0 && <span className="status-chip expired">已过期</span>}{expiry !== null && expiry >= 0 && expiry <= 7 && <span className="status-chip soon">{expiry === 0 ? "今天到期" : `${expiry} 天后到期`}</span>}</div>
-        <div className="row-meta"><span>{item.opened_on ? "已开封" : "未开封"} · {effectiveExpiry(item) ? `${formatDate(effectiveExpiry(item)!)} 前用完` : "未设置日期"}</span></div>
-        <details className="batch-details"><summary>{item.purchased_on ? `${formatDate(item.purchased_on)} 购买` : "购买日期未填写"} · 详情</summary>
-          <div className="row-meta"><span>{item.low_stock_enabled === false ? "不提醒补货" : `总剩余 ≤ ${formatQuantity(item.low_stock_threshold)} ${item.unit} 提醒`}</span>{item.tags?.map((tag) => <span className="mini-tag" key={tag}>{tag}</span>)}</div>
-          {item.notes && <p className="batch-notes">{item.notes}</p>}
-          {item.opened_on && <div className="row-meta">{formatDate(item.opened_on)} 开封 · {item.opened_days} 天内用完{item.expires_on && ` · 包装日期 ${formatDate(item.expires_on)}`}</div>}
-        </details>
-      </div>
-      <div className="batch-controls"><button className="batch-open-button" disabled={Number(item.quantity) <= 0 && !item.opened_on} onClick={() => item.opened_on ? onEdit(item) : onOpen(item)}>{item.opened_on ? "修改开封" : "开封"}</button><QuantityControl item={item} onChange={onChangeQuantity} onSet={onSetQuantity} large /></div>
-      <div className="row-actions">
-        <button className="edit-button" onClick={() => onEdit(item)} aria-label={`编辑 ${item.name}`}><Pencil size={17} /></button>
-        <button className="delete-button" onClick={() => onDelete(item)} aria-label={`删除 ${item.name}`}><Trash2 size={17} /></button>
-      </div>
-    </article>
-  );
-}
-
-function QuantityControl({ item, onChange, onSet, large = false }: { item: InventoryItem; onChange: (item: InventoryItem, delta: number) => void; onSet?: (item: InventoryItem, value: number) => void; large?: boolean }) {
-  const [draft, setDraft] = useState(() => formatQuantity(item.quantity));
-
-  useEffect(() => {
-    setDraft(formatQuantity(item.quantity));
-  }, [item.quantity]);
-
-  function parsedDraft() {
-    const parsed = Number(draft);
-    return Number.isFinite(parsed) ? Math.max(0, parsed) : Number(item.quantity);
-  }
-
-  function setAbsolute(value: number) {
-    const next = Math.max(0, value);
-    setDraft(formatQuantity(next));
-    if (next !== Number(item.quantity)) onSet?.(item, next);
-  }
-
-  function commitDraft() {
-    setAbsolute(parsedDraft());
-  }
-
-  return (
-    <div className={`quantity-control ${large ? "large" : ""}`} aria-label={`${item.name}数量`}>
-      <button onClick={() => large && onSet ? setAbsolute(parsedDraft() - 1) : onChange(item, -1)} disabled={parsedDraft() <= 0} aria-label="减少一个单位"><Minus size={16} /></button>
-      {large && onSet ? (
-        <div className="quantity-input-wrap">
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={commitDraft}
-            onFocus={(event) => event.currentTarget.select()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-              if (event.key === "Escape") {
-                setDraft(formatQuantity(item.quantity));
-                event.currentTarget.blur();
-              }
-            }}
-            aria-label={`直接设置 ${item.name} 的数量`}
-          />
-          <small>{item.unit}</small>
-        </div>
-      ) : (
-        <span><strong>{formatQuantity(item.quantity)}</strong><small>{item.unit}</small></span>
-      )}
-      <button onClick={() => large && onSet ? setAbsolute(parsedDraft() + 1) : onChange(item, 1)} aria-label="增加一个单位"><Plus size={16} /></button>
-    </div>
-  );
-}
-
 function OpenBatchPanel({ client, item, shelfLifeRules, onClose, onSaved }: { client: SupabaseClient; item: InventoryItem; shelfLifeRules: ShelfLifeRule[]; onClose: () => void; onSaved: () => void }) {
   const [amount, setAmount] = useState(String(Math.min(1, Number(item.quantity))));
   const [openedOn, setOpenedOn] = useState(todayDateValue());
@@ -1872,48 +1130,23 @@ function EditInventoryPanel({ client, item, onClose, onSaved }: { client: Supaba
   );
 }
 
-function SettingsPanel({ household, email, onClose, onDisconnect, onToast }: { household: Household; email: string; onClose: () => void; onDisconnect: () => void; onToast: (message: string) => void }) {
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(household.invite_code);
-      onToast("邀请码已复制");
-    } catch {
-      onToast(`邀请码：${household.invite_code}`);
-    }
-  }
+function SettingsPanel({ household, email, onClose, onDisconnect, navigate }: { household: Household; email: string; onClose: () => void; onDisconnect: () => void; navigate: (tab: Tab) => void }) {
+  useEffect(() => {
+    function close(event: KeyboardEvent) { if (event.key === "Escape") onClose(); }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside className="settings-panel" role="dialog" aria-modal="true" aria-label="家庭设置">
-        <header><div><span className="eyebrow">家庭设置</span><h2>{household.name}</h2></div><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header>
-        <section className="invite-box"><span><Users size={18} /> 邀请家人</span><p>让家人连接同一个 Supabase 项目，注册登录后输入：</p><button onClick={copyCode}><strong>{household.invite_code}</strong><Copy size={17} /></button></section>
+        <header><h2>{household.name}</h2><button autoFocus className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header>
+        <button className="more-link" onClick={() => navigate("calories")}><Flame size={19} />热量表<ChevronRight size={17} /></button>
+        <button className="more-link" onClick={() => navigate("rules")}><BookOpenText size={19} />保质期规则<ChevronRight size={17} /></button>
         <section className="account-box"><span className="avatar">{email.slice(0, 1).toUpperCase()}</span><span><small>当前账号</small><strong>{email}</strong></span></section>
-        <button className="disconnect-button" onClick={onDisconnect}><DoorOpen size={18} /><span><strong>退出并更换连接</strong><small>同时从这台设备清除 Supabase 配置</small></span></button>
+        <button className="disconnect-button" onClick={onDisconnect}><DoorOpen size={18} />退出登录</button>
       </aside>
     </div>
   );
-}
-
-function formatQuantity(value: number) {
-  const number = Number(value);
-  return Number.isInteger(number) ? String(number) : number.toFixed(2).replace(/0+$/, "");
-}
-
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric", year: "numeric" }).format(new Date(`${date}T12:00:00`));
-}
-
-function daysUntil(date: string) {
-  const target = new Date(`${date}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
-
-function expiryLabel(date: string) {
-  const days = daysUntil(date);
-  if (days < 0) return `已过期 ${Math.abs(days)} 天`;
-  if (days === 0) return "今天到期";
-  return `${days} 天后到期`;
 }
 
 function uniqueTrimmedLines(value: string, separator: RegExp) {
@@ -2034,25 +1267,6 @@ function riskLevelLabel(level: "low" | "medium" | "high") {
   if (level === "high") return "需注意安全";
   if (level === "medium") return "注意保存";
   return "品质参考";
-}
-
-function todayDateValue() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function dateAfterDays(startDate: string, days: number) {
-  if (!startDate) return null;
-  const date = new Date(`${startDate}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  date.setDate(date.getDate() + days);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 export default App;

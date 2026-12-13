@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 208" fill="none">
+  <defs>
+    <g id="leaf" stroke="#194830" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 4C-19-18-38-18-29-35C-40-50-25-61-14-56C-9-73 14-67 11-53C32-53 27-34 20-30Q29-19 0 4Z" fill="#72AB59"/>
+      <path d="M0 4Q-9-22-8-48M-6-28L-21-37M-4-14L11-33"/>
+    </g>
+    <g id="tomato" stroke="#742F21" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-16-22C-46-16-38 21-8 27C36 34 44-19 16-23C4-26 1-20-3-21Z" fill="#F66D4F"/>
+      <path d="M-20-12Q-14-21-8-20L-13-27L-1-24L9-32L7-23L18-18L5-17L4-10L-6-16Z" fill="#428355" stroke="#245038"/>
+      <path d="M-2-22L-5-34" stroke="#245038" stroke-width="4"/>
+      <path d="M-25 0Q-26 5-22 9" stroke="#FFCD93" stroke-width="5"/>
+    </g>
+  </defs>
+  <ellipse cx="129" cy="177" rx="103" ry="13" fill="#D5DDAF"/>
+  <g stroke="#29472F" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <path d="M17 72Q27 73 29 85Q30 75 40 73Q30 72 29 61Q27 72 17 72Z" fill="#FFC74F" stroke-width="2"/>
+    <path d="M105 63Q99 54 106 46T108 31M122 57Q118 49 127 40T128 18M141 54Q138 48 145 41T147 31" stroke="#699473" stroke-width="4"/>
+    <path d="M146 118L213 15Q219 10 222 19L151 120Z" fill="#D88843"/>
+    <path d="M156 117L238 35Q246 31 246 42L160 121Z" fill="#F3AE55"/>
+    <path d="M205 44L198 39M225 62L218 55" stroke="#873E26"/>
+    <path d="M49 105C51 63 205 62 209 104L195 139H71Z" fill="#87B59A"/>
+    <use href="#leaf" transform="translate(96 114) rotate(-39) scale(1.04)"/>
+    <use href="#leaf" transform="translate(110 125) rotate(-10) scale(.85)"/>
+    <use href="#tomato" transform="translate(164 99) rotate(16) scale(.86)"/>
+    <path d="M78 113Q72 91 95 88C118 85 99 65 133 69C163 71 142 95 165 101Q183 107 175 131L104 143Z" fill="#FFFDF0"/>
+    <ellipse cx="126" cy="102" rx="20" ry="18" fill="#FFBC38" stroke="#B26725"/>
+    <path d="M115 101Q116 95 122 94" stroke="#FFF0A1" stroke-width="4"/>
+    <use href="#leaf" transform="translate(165 131) rotate(53) scale(.78)"/>
+    <path d="M95 164V180C99 190 159 190 163 179V163" fill="#E99E36"/>
+    <path d="M51 105Q128 132 207 105C199 154 172 176 130 176C85 176 61 153 51 105Z" fill="#FFD067"/>
+    <path d="M56 127Q133 152 201 127L195 140Q132 164 63 140Z" fill="#F6A843" stroke="none"/>
+    <path d="M48 101C86 113 167 115 207 101C213 100 215 109 208 112C166 128 87 126 48 112C41 109 42 100 48 101Z" fill="#FFEEBE"/>
+    <path d="M81 136L85 144M102 142L104 151M125 144L126 154M150 142L148 151M173 137L169 145" stroke="#FFF3CE" stroke-width="5"/>
+  </g>
+  <use href="#tomato" transform="translate(52 157) rotate(-15) scale(.9)"/>
+  <path d="M179 177C191 160 206 163 216 169C210 181 202 190 179 177Z" fill="#78AA53" stroke="#29472F" stroke-width="2.7"/>
+  <path d="M169 183L201 172" stroke="#29472F" stroke-width="2.7" stroke-linecap="round"/>
+  <path d="M223 119L230 112M227 128L239 126M221 137L230 143" stroke="#EC9750" stroke-width="4" stroke-linecap="round"/>
+</svg>

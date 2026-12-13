@@ -4,6 +4,15 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ mode }) => ({
   base: mode === "production" ? "./" : "/",
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/@supabase/")) return "supabase";
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     VitePWA({
@@ -13,8 +22,8 @@ export default defineConfig(({ mode }) => ({
         name: "家里有啥",
         short_name: "家里有啥",
         description: "一家人的常温、冷藏与冷冻库存清单",
-        theme_color: "#12372a",
-        background_color: "#f6f4ee",
+        theme_color: "#f8f8f4",
+        background_color: "#f8f8f4",
         display: "standalone",
         orientation: "portrait-primary",
         start_url: "./",
